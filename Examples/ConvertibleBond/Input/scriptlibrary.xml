@@ -1,0 +1,110 @@
+<?xml version="1.0"?>
+<ScriptLibrary>
+
+  <!-- Convertible Bond with Put Option
+
+       A fixed-coupon bond that gives the holder the right to convert into a fixed number
+       of equity shares during a specified conversion window, plus a European put option
+       allowing the holder to put the bond back to the issuer at a premium.
+
+       The script uses backward induction (Longstaff-Schwartz regression via NPV) to
+       determine the optimal conversion/put exercise strategy at each decision date.
+
+       At each conversion date, the holder chooses the maximum of:
+         - Continuation: current coupon + expected future bond cash flows
+         - Conversion:   NumShares * current equity price
+         - Put:          PutPrice (only available at the put date)
+
+       Cash flows:
+         - Pre-conversion coupons are unconditional (always paid)
+         - Post-conversion coupons and notional redemption are part of the continuation value
+         - Coupons at conversion dates are included in the continuation value;
+           if the holder converts or puts, they forfeit the current coupon
+
+       Inputs:
+       Notional                      bond face value / notional
+       CouponRate                    annual coupon rate (e.g. 0.03 for 3%)
+       CouponFrequency               number of coupon payments per year (e.g. 2 for semiannual)
+       NumShares                     number of equity shares received upon conversion
+       PutPrice                      put exercise price (e.g. 105% of notional)
+       Underlying                    equity index for conversion
+       PayCcy                        payment currency
+       Maturity                      bond maturity date
+       ConversionDates               list of dates when conversion is possible
+       PreConvCouponDates            coupon dates before the conversion window
+       PostConvCouponDates           coupon dates after the conversion window (before maturity)
+
+       Results:
+       value                         NPV of the convertible bond
+       CurrentNotional               current notional
+       notionalCurrency              notional currency
+  -->
+  <Script>
+    <Name>ConvertibleBond</Name>
+    <Script>
+      <Code><![CDATA[
+        NUMBER value, ContValue, ConvValue, PutVal, CpnAmt;
+        NUMBER d, i, CurrentNotional;
+
+        CpnAmt = Notional * CouponRate / CouponFrequency;
+
+        // Terminal value: notional redemption + last coupon at maturity
+        value = PAY(Notional + CpnAmt, Maturity, Maturity, PayCcy);
+
+        // Add post-conversion-window coupons (between last conversion date and maturity)
+        FOR i IN (1, SIZE(PostConvCouponDates), 1) DO
+          value = value + PAY(CpnAmt, PostConvCouponDates[i], PostConvCouponDates[i], PayCcy);
+        END;
+
+        // Backward induction through conversion decision dates
+        // At each date, holder chooses max(continuation, conversion [, put])
+        FOR d IN (SIZE(ConversionDates), 1, -1) DO
+
+          // Roll expected value back to this decision date using regression
+          IF ConversionDates[d] >= TODAY THEN
+            value = NPV(value, ConversionDates[d]);
+          ELSE
+            value = NPV(value, TODAY);
+          END;
+
+          // Continuation value: coupon at this date + expected future cash flows
+          ContValue = value + PAY(CpnAmt, ConversionDates[d], ConversionDates[d], PayCcy);
+
+          // Conversion value: holder receives a fixed number of equity shares
+          ConvValue = PAY(NumShares * Underlying(ConversionDates[d]),
+                         ConversionDates[d], ConversionDates[d], PayCcy);
+
+          // At the put date (first conversion date = year 2), holder can also put
+          IF d == 1 THEN
+            PutVal = PAY(PutPrice, ConversionDates[1], ConversionDates[1], PayCcy);
+            value = max(ContValue, max(ConvValue, PutVal));
+          ELSE
+            value = max(ContValue, ConvValue);
+          END;
+
+        END;
+
+        // Add pre-conversion coupons (unconditional, always paid)
+        FOR i IN (1, SIZE(PreConvCouponDates), 1) DO
+          value = value + PAY(CpnAmt, PreConvCouponDates[i], PreConvCouponDates[i], PayCcy);
+        END;
+
+        CurrentNotional = Notional;
+      ]]></Code>
+      <NPV>value</NPV>
+      <Results>
+        <Result>CurrentNotional</Result>
+        <Result rename="notionalCurrency">PayCcy</Result>
+      </Results>
+      <CalibrationSpec>
+        <Calibration>
+          <Index>Underlying</Index>
+          <Strikes>
+            <Strike>PutPrice / NumShares</Strike>
+          </Strikes>
+        </Calibration>
+      </CalibrationSpec>
+    </Script>
+  </Script>
+
+</ScriptLibrary>

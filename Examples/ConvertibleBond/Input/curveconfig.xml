@@ -1,0 +1,70 @@
+<CurveConfiguration>
+
+  <YieldCurves>
+    <YieldCurve>
+      <CurveId>EUR-ESTER</CurveId>
+      <CurveDescription>EUR ESTER discount curve bootstrapped from OIS swap rates</CurveDescription>
+      <Currency>EUR</Currency>
+      <DiscountCurve>EUR-ESTER</DiscountCurve>
+      <Segments>
+        <Simple>
+          <Type>Deposit</Type>
+          <Quotes>
+            <Quote>MM/RATE/EUR/ESTER/0D/1D</Quote>
+          </Quotes>
+          <Conventions>EUR-ON-DEPOSIT-ESTER</Conventions>
+        </Simple>
+        <Simple>
+          <Type>OIS</Type>
+          <Quotes>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/1M</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/3M</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/6M</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/1Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/2Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/3Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/4Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/5Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/6Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/7Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/8Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/9Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/10Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/15Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/20Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/25Y</Quote>
+            <Quote optional="true">IR_SWAP/RATE/EUR/ESTER/2D/1D/30Y</Quote>
+          </Quotes>
+          <Conventions>EUR-ESTER-OIS</Conventions>
+        </Simple>
+      </Segments>
+    </YieldCurve>
+  </YieldCurves>
+
+  <EquityCurves>
+    <EquityCurve>
+      <CurveId>RIC:CONVBOND_EQ</CurveId>
+      <CurveDescription>Hypothetical convertible bond underlying equity</CurveDescription>
+      <Currency>EUR</Currency>
+      <ForecastingCurve>EUR-ESTER</ForecastingCurve>
+      <Type>NoDividends</Type>
+      <SpotQuote>EQUITY/PRICE/RIC:CONVBOND_EQ/EUR</SpotQuote>
+      <Quotes/>
+      <DayCounter>A365</DayCounter>
+      <Extrapolation>true</Extrapolation>
+    </EquityCurve>
+  </EquityCurves>
+
+  <EquityVolatilities>
+    <EquityVolatility>
+      <CurveId>RIC:CONVBOND_EQ</CurveId>
+      <CurveDescription>Constant lognormal vol for convertible bond equity (25%)</CurveDescription>
+      <Currency>EUR</Currency>
+      <DayCounter>A365</DayCounter>
+      <Constant>
+        <Quote>EQUITY_OPTION/RATE_LNVOL/RIC:CONVBOND_EQ/EUR/2028-06-05/1000/C</Quote>
+      </Constant>
+    </EquityVolatility>
+  </EquityVolatilities>
+
+</CurveConfiguration>

@@ -1,0 +1,288 @@
+<Portfolio>
+
+  <!--
+      ============================================
+      === Convertible Bond with European Put   ===
+      ============================================
+
+      5 year bond, 3% semiannual coupon, 10,000,000 EUR notional.
+      Between year 2 and year 4, the bond is convertible to 10,000 equity shares.
+      Share price at issuance: 1,000 EUR (conversion at par).
+      European put at year 2: holder can put bond back at 105% of face value.
+
+      Issue date: 2023-06-05 (= valuation date)
+      Maturity:   2028-06-05
+
+      Coupon schedule (semiannual):
+        2023-12-05  (pre-conversion)
+        2024-06-05  (pre-conversion)
+        2024-12-05  (pre-conversion)
+        2025-06-05  (conversion start + put date)
+        2025-12-05  (conversion)
+        2026-06-05  (conversion)
+        2026-12-05  (conversion)
+        2027-06-05  (conversion end)
+        2027-12-05  (post-conversion)
+        2028-06-05  (maturity, included in terminal value)
+  -->
+
+  <!-- Convertible Bond referencing ConvertibleBond script in script library -->
+  <Trade id="1:ConvertibleBond">
+    <TradeType>ScriptedTrade</TradeType>
+    <Envelope>
+      <CounterParty>CPTY</CounterParty>
+      <NettingSetId>CPTY</NettingSetId>
+      <AdditionalFields />
+    </Envelope>
+    <ScriptedTradeData>
+      <ScriptName>ConvertibleBond</ScriptName>
+      <Data>
+        <!-- Bond parameters -->
+        <Number>
+          <Name>Notional</Name>
+          <Value>10000000</Value>
+        </Number>
+        <Number>
+          <Name>CouponRate</Name>
+          <Value>0.03</Value>
+        </Number>
+        <Number>
+          <Name>CouponFrequency</Name>
+          <Value>2</Value>
+        </Number>
+
+        <!-- Conversion parameters -->
+        <Number>
+          <Name>NumShares</Name>
+          <Value>10000</Value>
+        </Number>
+
+        <!-- Put option parameters: 105% of face value -->
+        <Number>
+          <Name>PutPrice</Name>
+          <Value>10500000</Value>
+        </Number>
+
+        <!-- Currency and underlying -->
+        <Currency>
+          <Name>PayCcy</Name>
+          <Value>EUR</Value>
+        </Currency>
+        <Index>
+          <Name>Underlying</Name>
+          <Value>EQ-RIC:CONVBOND_EQ</Value>
+        </Index>
+
+        <!-- Maturity date -->
+        <Event>
+          <Name>Maturity</Name>
+          <Value>2028-06-05</Value>
+        </Event>
+
+        <!-- Conversion dates: semiannual from year 2 to year 4 -->
+        <Event>
+          <Name>ConversionDates</Name>
+          <ScheduleData>
+            <Dates>
+              <Dates>
+                <Date>2025-06-05</Date>
+                <Date>2025-12-05</Date>
+                <Date>2026-06-05</Date>
+                <Date>2026-12-05</Date>
+                <Date>2027-06-05</Date>
+              </Dates>
+            </Dates>
+          </ScheduleData>
+        </Event>
+
+        <!-- Pre-conversion coupon dates: first 3 semiannual coupons -->
+        <Event>
+          <Name>PreConvCouponDates</Name>
+          <ScheduleData>
+            <Dates>
+              <Dates>
+                <Date>2023-12-05</Date>
+                <Date>2024-06-05</Date>
+                <Date>2024-12-05</Date>
+              </Dates>
+            </Dates>
+          </ScheduleData>
+        </Event>
+
+        <!-- Post-conversion coupon dates: coupons after conversion window, before maturity -->
+        <Event>
+          <Name>PostConvCouponDates</Name>
+          <ScheduleData>
+            <Dates>
+              <Dates>
+                <Date>2027-12-05</Date>
+              </Dates>
+            </Dates>
+          </ScheduleData>
+        </Event>
+      </Data>
+    </ScriptedTradeData>
+  </Trade>
+
+  <!-- Same trade with embedded script (no script library reference needed) -->
+  <Trade id="2:ConvertibleBond:Embedded">
+    <TradeType>ScriptedTrade</TradeType>
+    <Envelope>
+      <CounterParty>CPTY</CounterParty>
+      <NettingSetId>CPTY</NettingSetId>
+      <AdditionalFields />
+    </Envelope>
+    <ScriptedTradeData>
+      <Script>
+        <Code><![CDATA[
+          NUMBER value, ContValue, ConvValue, PutVal, CpnAmt;
+          NUMBER d, i, CurrentNotional;
+
+          CpnAmt = Notional * CouponRate / CouponFrequency;
+
+          // Terminal value: notional redemption + last coupon at maturity
+          value = PAY(Notional + CpnAmt, Maturity, Maturity, PayCcy);
+
+          // Add post-conversion-window coupons (between last conversion date and maturity)
+          FOR i IN (1, SIZE(PostConvCouponDates), 1) DO
+            value = value + PAY(CpnAmt, PostConvCouponDates[i], PostConvCouponDates[i], PayCcy);
+          END;
+
+          // Backward induction through conversion decision dates
+          // At each date, holder chooses max(continuation, conversion [, put])
+          FOR d IN (SIZE(ConversionDates), 1, -1) DO
+
+            // Roll expected value back to this decision date using regression
+            IF ConversionDates[d] >= TODAY THEN
+              value = NPV(value, ConversionDates[d]);
+            ELSE
+              value = NPV(value, TODAY);
+            END;
+
+            // Continuation value: coupon at this date + expected future cash flows
+            ContValue = value + PAY(CpnAmt, ConversionDates[d], ConversionDates[d], PayCcy);
+
+            // Conversion value: holder receives a fixed number of equity shares
+            ConvValue = PAY(NumShares * Underlying(ConversionDates[d]),
+                           ConversionDates[d], ConversionDates[d], PayCcy);
+
+            // At the put date (first conversion date = year 2), holder can also put
+            IF d == 1 THEN
+              PutVal = PAY(PutPrice, ConversionDates[1], ConversionDates[1], PayCcy);
+              value = max(ContValue, max(ConvValue, PutVal));
+            ELSE
+              value = max(ContValue, ConvValue);
+            END;
+
+          END;
+
+          // Add pre-conversion coupons (unconditional, always paid)
+          FOR i IN (1, SIZE(PreConvCouponDates), 1) DO
+            value = value + PAY(CpnAmt, PreConvCouponDates[i], PreConvCouponDates[i], PayCcy);
+          END;
+
+          CurrentNotional = Notional;
+        ]]></Code>
+        <NPV>value</NPV>
+        <Results>
+          <Result>CurrentNotional</Result>
+          <Result rename="notionalCurrency">PayCcy</Result>
+        </Results>
+        <CalibrationSpec>
+          <Calibration>
+            <Index>Underlying</Index>
+            <Strikes>
+              <Strike>PutPrice / NumShares</Strike>
+            </Strikes>
+          </Calibration>
+        </CalibrationSpec>
+      </Script>
+      <Data>
+        <!-- Bond parameters -->
+        <Number>
+          <Name>Notional</Name>
+          <Value>10000000</Value>
+        </Number>
+        <Number>
+          <Name>CouponRate</Name>
+          <Value>0.03</Value>
+        </Number>
+        <Number>
+          <Name>CouponFrequency</Name>
+          <Value>2</Value>
+        </Number>
+
+        <!-- Conversion parameters -->
+        <Number>
+          <Name>NumShares</Name>
+          <Value>10000</Value>
+        </Number>
+
+        <!-- Put option parameters: 105% of face value -->
+        <Number>
+          <Name>PutPrice</Name>
+          <Value>10500000</Value>
+        </Number>
+
+        <!-- Currency and underlying -->
+        <Currency>
+          <Name>PayCcy</Name>
+          <Value>EUR</Value>
+        </Currency>
+        <Index>
+          <Name>Underlying</Name>
+          <Value>EQ-RIC:CONVBOND_EQ</Value>
+        </Index>
+
+        <!-- Maturity date -->
+        <Event>
+          <Name>Maturity</Name>
+          <Value>2028-06-05</Value>
+        </Event>
+
+        <!-- Conversion dates: semiannual from year 2 to year 4 -->
+        <Event>
+          <Name>ConversionDates</Name>
+          <ScheduleData>
+            <Dates>
+              <Dates>
+                <Date>2025-06-05</Date>
+                <Date>2025-12-05</Date>
+                <Date>2026-06-05</Date>
+                <Date>2026-12-05</Date>
+                <Date>2027-06-05</Date>
+              </Dates>
+            </Dates>
+          </ScheduleData>
+        </Event>
+
+        <!-- Pre-conversion coupon dates: first 3 semiannual coupons -->
+        <Event>
+          <Name>PreConvCouponDates</Name>
+          <ScheduleData>
+            <Dates>
+              <Dates>
+                <Date>2023-12-05</Date>
+                <Date>2024-06-05</Date>
+                <Date>2024-12-05</Date>
+              </Dates>
+            </Dates>
+          </ScheduleData>
+        </Event>
+
+        <!-- Post-conversion coupon dates: coupons after conversion window, before maturity -->
+        <Event>
+          <Name>PostConvCouponDates</Name>
+          <ScheduleData>
+            <Dates>
+              <Dates>
+                <Date>2027-12-05</Date>
+              </Dates>
+            </Dates>
+          </ScheduleData>
+        </Event>
+      </Data>
+    </ScriptedTradeData>
+  </Trade>
+
+</Portfolio>
